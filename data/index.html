@@ -55,6 +55,12 @@
   .chart .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .legend label { display: inline-flex; align-items: center; cursor: pointer; user-select: none; }
+  .legend input { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0 7px 0 0; border: 2px solid var(--sw); border-radius: 4px; background: #fff; cursor: pointer; display: grid; place-content: center; }
+  .legend input:checked { background: var(--sw); }
+  .legend input:checked::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+  .legend input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .legend label.off { color: var(--muted); }
   .csv { height: 40px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 10px; background: #fff; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
 </style>
 </head>
@@ -392,12 +398,29 @@
     $('charts').hidden = !days.length;
     if (!days.length) return;
     var daily = [{ key: 'visitors', name: 'Unique visitors', color: C.visitors }, { key: 'views', name: 'Slideshow views', color: C.views }, { key: 'impressions', name: 'Ad impressions', color: C.impressions }];
-    $('legend-daily').innerHTML = daily.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + s.name + '</span>'; }).join('');
+    if (!daily.some(function (s) { return SHOW[s.key] !== false; })) SHOW = {};
+    $('legend-daily').innerHTML = daily.map(function (s) {
+      var on = SHOW[s.key] !== false;
+      return '<label' + (on ? '' : ' class="off"') + '><input type="checkbox" data-key="' + s.key + '" style="--sw:' + s.color + '"' + (on ? ' checked' : '') + '>' + s.name + '</label>';
+    }).join('');
     $('report').hidden = false; // charts need a laid-out width
-    chart($('c-daily'), days, daily, 'line');
+    var shown = daily.filter(function (s) { return SHOW[s.key] !== false; });
+    chart($('c-daily'), days, shown, 'line');
     chart($('c-clicks'), days, [{ key: 'clicks', name: 'Clicks', color: C.visitors }], 'bar');
     chart($('c-cumulative'), days, [{ key: 'cumulativeVisitors', name: 'Unique visitors to date', color: C.visitors }], 'line');
   }
+  // Which lines show on the "Per day" chart (remembered in this browser). At least one stays on.
+  var SHOW = {};
+  try { SHOW = JSON.parse(localStorage.getItem('nedAdsDailyLines') || '{}') || {}; } catch (e) { SHOW = {}; }
+  $('legend-daily').addEventListener('change', function (e) {
+    var box = e.target, key = box.getAttribute('data-key'); if (!key) return;
+    var others = Array.prototype.filter.call(this.querySelectorAll('input'), function (x) { return x !== box && x.checked; });
+    if (!box.checked && !others.length) { box.checked = true; return; } // keep at least one line
+    SHOW[key] = box.checked;
+    try { localStorage.setItem('nedAdsDailyLines', JSON.stringify(SHOW)); } catch (err) {}
+    drawCharts();
+    var again = this.querySelector('input[data-key="' + key + '"]'); if (again) again.focus();
+  });
   var resizeT;
   window.addEventListener('resize', function () { clearTimeout(resizeT); resizeT = setTimeout(function () { if (data) drawCharts(); }, 150); });
 
