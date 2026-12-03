@@ -241,7 +241,7 @@
   var CTR = { key: 'ctr', label: 'CTR', show: function (r) { return ctr(r.clicks, r.impressions); } };
 
   // "Real traffic only": hide sandbox/preview sites, this site itself, and test ads.
-  var TEST_SITE = /(^|\.)sandbox\.|\.replit\.dev$|^ads\.nedwebservices\.com$|^localhost$|^127\.0\.0\.1$/i;
+  var TEST_SITE = /(^|\.)sandbox\.|\.replit\.dev$|\.pages\.dev$|^ads\.nedwebservices\.com$|^localhost$|^127\.0\.0\.1$/i;
   var isTestSite = function (s) { return TEST_SITE.test(String(s || '')); };
   var isTestAd = function (a) { return /^test/i.test(String(a || '')); };
   var hideTest = true; // always show real traffic only
