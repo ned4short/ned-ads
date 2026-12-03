@@ -43,6 +43,18 @@
   .filter select { height: 40px; border: 2px solid var(--field); border-radius: 10px; padding: 0 10px; font: inherit; font-weight: 500; background: #fff; }
   .status { padding: 18px; border: 2px dashed var(--field); border-radius: 14px; color: var(--muted); }
   .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 26px 0 40px; color: var(--muted); font-size: 14px; }
+  .chart-box { border: 2px solid var(--line); border-radius: 14px; padding: 14px 14px 6px; background: #fff; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart .end { fill: var(--ink); font-size: 12px; font-weight: 700; }
+  .chart .cross { stroke: var(--field); stroke-width: 1; }
+  .chart .tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 11px; font-size: 13px; line-height: 1.45; white-space: nowrap; box-shadow: 0 4px 14px rgba(20,33,61,.2); }
+  .chart .tip b { display: block; margin-bottom: 2px; }
+  .chart .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .csv { height: 40px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 10px; background: #fff; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
 </style>
 </head>
@@ -101,6 +113,15 @@
         <label>Website <select id="f-site"><option value="">All</option></select></label>
       </div>
       <div class="table-wrap"><table id="by-both"></table></div>
+
+      <div id="charts" hidden>
+        <h2>Per day</h2>
+        <div class="chart-box"><div class="legend" id="legend-daily"></div><div class="chart" id="c-daily"></div></div>
+        <h2>Clicks per day</h2>
+        <div class="chart-box"><div class="chart" id="c-clicks"></div></div>
+        <h2>Unique visitors to date</h2>
+        <div class="chart-box"><div class="chart" id="c-cumulative"></div></div>
+      </div>
 
       <div class="foot">
         <span id="updated"></span>
@@ -163,11 +184,9 @@
   function load(silent) {
     var mine = ++seq; // ignore answers to older requests (e.g. after switching the date range)
     if (!silent) { $('status').hidden = false; $('status').textContent = 'Loading…'; $('report').hidden = true; }
-    var url = REPORT_URL;
     var sp = span(range);
-    if (sp) {
-      url += '?from=' + ymd(sp.from) + '&to=' + ymd(sp.to) + '&tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-    }
+    var url = REPORT_URL + '?daily=1&excludeTest=1&tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    if (sp) url += '&from=' + ymd(sp.from) + '&to=' + ymd(sp.to);
     fetch(url, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { if (mine !== seq) return; data = d; render(); })
@@ -287,9 +306,100 @@
     fill($('f-ad'), Object.keys(ads)); fill($('f-site'), Object.keys(sites));
     renderBoth();
 
+    drawCharts();
+
     $('updated').textContent = 'Updated ' + new Date(data && data.generatedAt || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · refreshes every minute';
     $('status').hidden = true; $('report').hidden = false;
   }
+
+  // ---- Charts (need the "daily" list from Ned Traffic; hidden until it's there) ----
+  var C = { visitors: '#1F4FBF', views: '#D62839', impressions: '#E08A00' };
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayLabel(s) { var p = String(s).split('-'); return MON[+p[1] - 1] + ' ' + +p[2]; }
+  function niceMax(v) {
+    if (v <= 4) return 4;
+    var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (ch) { return '&#' + ch.charCodeAt(0) + ';'; }); }
+
+  // kind: 'line' or 'bar'. series: [{key, name, color}]
+  function chart(el, days, series, kind) {
+    var W = Math.max(280, el.clientWidth || 600), H = W < 560 ? 220 : 260;
+    var L = 44, R = 16, T = 12, B = 28, pw = W - L - R, ph = H - T - B, n = days.length;
+    var max = 0;
+    days.forEach(function (d) { series.forEach(function (s) { max = Math.max(max, +d[s.key] || 0); }); });
+    var top = niceMax(max || 1), ticks = 4;
+    var band = pw / n;
+    var x = kind === 'bar' ? function (i) { return L + band * (i + 0.5); } : function (i) { return L + (n > 1 ? pw * i / (n - 1) : pw / 2); };
+    var y = function (v) { return T + ph - ph * (v / top); };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(series.map(function (s) { return s.name; }).join(', ')) + ' per day">';
+    for (var t = 0; t <= ticks; t++) {
+      var v = top * t / ticks, yy = y(v).toFixed(1);
+      h += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/>';
+      h += '<text class="axis" x="' + (L - 8) + '" y="' + yy + '" text-anchor="end" dominant-baseline="middle">' + fmt(Math.round(v * 10) / 10) + '</text>';
+    }
+    var every = Math.max(1, Math.ceil(n / Math.floor(pw / 64)));
+    days.forEach(function (d, i) {
+      if (i % every === 0 || i === n - 1 && (n - 1) % every > every / 2) h += '<text class="axis" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + dayLabel(d.date) + '</text>';
+    });
+    if (kind === 'bar') {
+      var bw = Math.max(2, Math.min(28, band - 2));
+      days.forEach(function (d, i) {
+        var v = +d[series[0].key] || 0; if (!v) return;
+        var x0 = x(i) - bw / 2, y0 = y(v), hh = T + ph - y0, r = Math.min(4, bw / 2, hh);
+        h += '<path fill="' + series[0].color + '" d="M' + x0 + ',' + (T + ph) + 'V' + (y0 + r) + 'q0,-' + r + ' ' + r + ',-' + r + 'H' + (x0 + bw - r) + 'q' + r + ',0 ' + r + ',' + r + 'V' + (T + ph) + 'Z"/>';
+      });
+    } else {
+      series.forEach(function (s) {
+        var pts = days.map(function (d, i) { return x(i).toFixed(1) + ',' + y(+d[s.key] || 0).toFixed(1); });
+        h += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts.join(' ') + '"/>';
+      });
+      if (series.length === 1) { // label the latest value at the end of a single line
+        var last = +days[n - 1][series[0].key] || 0;
+        h += '<circle cx="' + x(n - 1) + '" cy="' + y(last) + '" r="4" fill="' + series[0].color + '" stroke="#fff" stroke-width="2"/>';
+        h += '<text class="end" x="' + (x(n - 1) - 8) + '" y="' + (y(last) - 10) + '" text-anchor="end">' + fmt(last) + '</text>';
+      }
+    }
+    h += '<line class="cross" id="' + el.id + '-x" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/>';
+    h += '<g id="' + el.id + '-dots"></g>';
+    h += '<rect x="' + L + '" y="0" width="' + pw + '" height="' + (T + ph) + '" fill="transparent" id="' + el.id + '-hit"/></svg><div class="tip" hidden></div>';
+    el.innerHTML = h;
+
+    var tip = el.querySelector('.tip'), cross = $(el.id + '-x'), dots = $(el.id + '-dots'), hit = $(el.id + '-hit');
+    function show(evt) {
+      var r = el.querySelector('svg').getBoundingClientRect(), px = (evt.clientX - r.left) * W / r.width;
+      var i = kind === 'bar' ? Math.floor((px - L) / band) : Math.round((px - L) / (n > 1 ? pw / (n - 1) : 1));
+      i = Math.max(0, Math.min(n - 1, i));
+      var d = days[i], cx = x(i);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      dots.innerHTML = kind === 'bar' ? '' : series.map(function (s) { return '<circle cx="' + cx + '" cy="' + y(+d[s.key] || 0) + '" r="4" fill="' + s.color + '" stroke="#fff" stroke-width="2"/>'; }).join('');
+      tip.innerHTML = '<b>' + dayLabel(d.date) + '</b>' + series.map(function (s) { return '<i style="background:' + s.color + '"></i>' + esc(s.name) + ': ' + fmt(+d[s.key] || 0); }).join('<br>');
+      tip.hidden = false;
+      var left = cx * r.width / W + 12;
+      if (left + tip.offsetWidth > r.width) left = cx * r.width / W - tip.offsetWidth - 12;
+      tip.style.left = Math.max(0, left) + 'px';
+    }
+    function hide() { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dots.innerHTML = ''; }
+    hit.addEventListener('mousemove', show);
+    hit.addEventListener('touchstart', function (e) { show(e.touches[0]); }, { passive: true });
+    hit.addEventListener('touchmove', function (e) { show(e.touches[0]); }, { passive: true });
+    hit.addEventListener('mouseleave', hide);
+  }
+
+  function drawCharts() {
+    var days = (data && data.daily) || [];
+    $('charts').hidden = !days.length;
+    if (!days.length) return;
+    var daily = [{ key: 'visitors', name: 'Unique visitors', color: C.visitors }, { key: 'views', name: 'Slideshow views', color: C.views }, { key: 'impressions', name: 'Ad impressions', color: C.impressions }];
+    $('legend-daily').innerHTML = daily.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + s.name + '</span>'; }).join('');
+    $('report').hidden = false; // charts need a laid-out width
+    chart($('c-daily'), days, daily, 'line');
+    chart($('c-clicks'), days, [{ key: 'clicks', name: 'Clicks', color: C.visitors }], 'bar');
+    chart($('c-cumulative'), days, [{ key: 'cumulativeVisitors', name: 'Unique visitors to date', color: C.visitors }], 'line');
+  }
+  var resizeT;
+  window.addEventListener('resize', function () { clearTimeout(resizeT); resizeT = setTimeout(function () { if (data) drawCharts(); }, 150); });
 
   function fill(sel, names) {
     var keep = sel.value;
