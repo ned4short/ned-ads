@@ -19,6 +19,8 @@
   .chip[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 30px; }
   .tile { border: 2px solid var(--ink); border-radius: 16px; padding: 16px 18px; background: #fff; box-shadow: 5px 5px 0 var(--yellow); }
+  .tile .num:has(.avg) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .tile .avg { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; white-space: nowrap; }
   .tile .label { font-size: 14px; font-weight: 600; color: var(--muted); }
   .tile .num { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .tiles.top { grid-template-columns: repeat(2, 1fr); }
@@ -92,10 +94,10 @@
 
     <div id="report" hidden>
       <div class="tiles top">
-        <div class="tile wide"><div class="label">Unique visitors</div><div class="num" id="t-visitors">—</div><div class="sub" id="t-visitors-n"></div></div>
-        <div class="tile"><div class="label">Slideshow views</div><div class="num" id="t-views">0</div></div>
-        <div class="tile"><div class="label">Ad impressions</div><div class="num" id="t-imp">0</div></div>
-        <div class="tile"><div class="label">Clicks</div><div class="num" id="t-clicks">0</div></div>
+        <div class="tile wide"><div class="label">Unique visitors</div><div class="num"><span id="t-visitors">—</span><span class="avg" id="a-visitors"></span></div><div class="sub" id="t-visitors-n"></div></div>
+        <div class="tile"><div class="label">Slideshow views</div><div class="num"><span id="t-views">0</span><span class="avg" id="a-views"></span></div></div>
+        <div class="tile"><div class="label">Ad impressions</div><div class="num"><span id="t-imp">0</span><span class="avg" id="a-imp"></span></div></div>
+        <div class="tile"><div class="label">Clicks</div><div class="num"><span id="t-clicks">0</span><span class="avg" id="a-clicks"></span></div></div>
         <div class="tile"><div class="label">Click-through rate</div><div class="num" id="t-ctr">—</div></div>
       </div>
       <div class="tiles more">
@@ -313,6 +315,14 @@
     renderBoth();
 
     drawCharts();
+
+    // Average per day in brackets, for ranges longer than a day (uses the daily list from Ned Traffic).
+    var dl = (data && data.daily) || [], multi = range !== 'today' && range !== 'yesterday' && dl.length > 1;
+    [['visitors', 'visitors'], ['views', 'views'], ['imp', 'impressions'], ['clicks', 'clicks']].forEach(function (p) {
+      var sum = 0; dl.forEach(function (d) { sum += +d[p[1]] || 0; });
+      var avg = sum / (dl.length || 1);
+      $('a-' + p[0]).textContent = multi ? '(' + (avg < 10 ? avg.toFixed(1).replace(/\.0$/, '') : fmt(Math.round(avg))) + '/day)' : '';
+    });
 
     $('updated').textContent = 'Updated ' + new Date(data && data.generatedAt || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · refreshes every minute';
     $('status').hidden = true; $('report').hidden = false;
