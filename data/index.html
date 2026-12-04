@@ -317,7 +317,11 @@
     drawCharts();
 
     // Average per day in brackets, for ranges longer than a day (uses the daily list from Ned Traffic).
-    var dl = (data && data.daily) || [], multi = range !== 'today' && range !== 'yesterday' && dl.length > 1;
+    var dl = (data && data.daily) || [];
+    // Start from the first day the slideshow was actually seen, so days before Ned Ads existed don't drag the average down.
+    var first = dl.findIndex(function (d) { return (+d.views || 0) + (+d.impressions || 0) + (+d.visitors || 0) > 0; });
+    dl = first < 0 ? [] : dl.slice(first);
+    var multi = range !== 'today' && range !== 'yesterday' && dl.length > 1;
     [['visitors', 'visitors'], ['views', 'views'], ['imp', 'impressions'], ['clicks', 'clicks']].forEach(function (p) {
       var sum = 0; dl.forEach(function (d) { sum += +d[p[1]] || 0; });
       var avg = sum / (dl.length || 1);
