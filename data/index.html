@@ -193,7 +193,7 @@
     var mine = ++seq; // ignore answers to older requests (e.g. after switching the date range)
     if (!silent) { $('status').hidden = false; $('status').textContent = 'Loading…'; $('report').hidden = true; }
     var sp = span(range);
-    var url = REPORT_URL + '?daily=1&excludeTest=1&tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    var url = REPORT_URL + '?daily=1&excludeTest=1&excludeBots=1&tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     if (sp) url += '&from=' + ymd(sp.from) + '&to=' + ymd(sp.to);
     fetch(url, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
