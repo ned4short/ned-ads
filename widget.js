@@ -18,7 +18,7 @@
 
   var SECONDS = 3;                 // time each ad stays up
   var WIDE_ENOUGH = 2.4;           // width ÷ height at or above this = banner-shaped, shown as-is
-  var TRACK_URL = 'https://nedtraffic.replit.app/api/track';
+  var TRACK_URLS = ['https://nedtraffic.replit.app/api/track', 'https://ned4short.com/nedtraffic/api/track']; // both Ned Traffics, side by side
   var TRACK_SITE = '56feae0c-8998-42ad-844d-ee2ba1a6a26c'; // Ned Traffic site ID for "Ned Ads" (clicks)
   var IMPRESSION_SITE = 'ac3f7c21-7fa7-4d91-839a-9828629acc3d'; // Ned Traffic site ID for "Ned Ads Impressions"
   var SEEN_SHARE = 0.5;            // how much of the slideshow must be on screen to count as seen
@@ -94,10 +94,12 @@
       userAgent: navigator.userAgent,
       sessionId: sessionId()
     });
-    try {
-      if (navigator.sendBeacon && navigator.sendBeacon(TRACK_URL, new Blob([payload], { type: 'application/json' }))) return;
-      fetch(TRACK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
-    } catch (e) {}
+    TRACK_URLS.forEach(function (url) {
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([payload], { type: 'application/json' }))) return;
+        fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+      } catch (e) {}
+    });
   }
 
   function trackClick(ad) { send(TRACK_SITE, '/click/' + slug(ad.name)); }
